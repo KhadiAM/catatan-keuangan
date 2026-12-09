@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { daysInMonth, fromCsv, monthLabel, sampleData, shiftMonth, summarize, toCsv } from './finance';
+import { daysInMonth, fromCsv, ledger, monthLabel, sampleData, shiftMonth, summarize, toCsv } from './finance';
 
 let n = 0;
 const id = () => `t${n++}`;
@@ -86,5 +86,31 @@ describe('sampleData', () => {
     const data = sampleData('2026-12-04', id);
     expect(data.every((t) => t.date <= '2026-12-04')).toBe(true);
     expect(data.some((t) => t.date.startsWith('2026-11'))).toBe(true);
+  });
+});
+
+describe('ledger', () => {
+  it('membawa saldo bulan lalu dan menghitung saldo berjalan', () => {
+    const l = ledger(txs, '2026-12');
+    expect(l.opening).toBe(-999999);
+    expect(l.rows.map((r) => [r.id, r.saldo])).toEqual([
+      ['a', 4000001],
+      ['b', 3700001],
+      ['c', 3600001],
+      ['d', 3500001],
+    ]);
+    expect(l.closing).toBe(3500001);
+  });
+
+  it('bulan tanpa transaksi hanya berisi saldo awal', () => {
+    expect(ledger(txs, '2027-01')).toEqual({ opening: 3500001, rows: [], closing: 3500001 });
+  });
+});
+
+describe('BOM', () => {
+  it('file hasil ekspor (diawali BOM untuk Excel) bisa diimpor kembali', () => {
+    const { txs: back, errors } = fromCsv('﻿' + toCsv(txs), id);
+    expect(errors).toEqual([]);
+    expect(back).toHaveLength(txs.length);
   });
 });

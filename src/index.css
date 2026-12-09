@@ -1,82 +1,91 @@
 @import "tailwindcss";
 
-/* Aplikasi dompet: hijau tenang, angka besar dengan digit rata. */
+/* Buku tabungan: sampul hijau tua, halaman berpola pengaman, cetakan printer dot matrix. */
 :root {
-  --bg: #eef3f0;
-  --surface: #ffffff;
-  --ink: #12221a;
-  --soft: #66776d;
-  --line: #e1e9e4;
-  --forest: #0f4d36;
-  --mint: #d6f0e1;
-  --income: #1d8a57;
-  --expense: #d65a48;
+  --desk: #e2e0d9;
+  --cover: #1f3d36;
+  --page: #f4f7f0;
+  --print: #2e6e60;
+  --ribbon: #2c2a45;
+  --red: #b3261e;
+  --soft: #6b7268;
+  --line: #c9dccf;
   color-scheme: light;
 }
 
 @theme inline {
-  --color-bg: var(--bg);
-  --color-surface: var(--surface);
-  --color-ink: var(--ink);
+  --color-desk: var(--desk);
+  --color-cover: var(--cover);
+  --color-page: var(--page);
+  --color-print: var(--print);
+  --color-ribbon: var(--ribbon);
+  --color-red: var(--red);
   --color-soft: var(--soft);
   --color-line: var(--line);
-  --color-forest: var(--forest);
-  --color-mint: var(--mint);
-  --color-income: var(--income);
-  --color-expense: var(--expense);
-  --font-sans: "Manrope", system-ui, sans-serif;
+  --font-sans: "IBM Plex Sans Condensed", "Arial Narrow", sans-serif;
+  --font-dot: "Doto", ui-monospace, monospace;
 }
 
 html,
 body {
-  background: var(--bg);
-  color: var(--ink);
+  background: var(--desk);
+  color: var(--ribbon);
   font-family: var(--font-sans);
-  -webkit-font-smoothing: antialiased;
-}
-
-.num {
-  font-variant-numeric: tabular-nums;
-  letter-spacing: -0.01em;
 }
 
 ::selection {
-  background: var(--mint);
+  background: #cfe3d6;
 }
 
 @layer base {
   :focus-visible {
-    outline: 2px solid var(--forest);
+    outline: 2px solid var(--print);
     outline-offset: 2px;
   }
 }
 
-.tile {
-  background: var(--surface);
-  border-radius: 1.5rem;
+/* Halaman: pola pengaman tipis dari garis lengkung yang berulang. */
+.page {
+  background-color: var(--page);
+  background-image:
+    repeating-radial-gradient(circle at 0 100%, transparent 0 14px, rgb(46 110 96 / 0.07) 14px 15px),
+    repeating-radial-gradient(circle at 100% 0, transparent 0 14px, rgb(46 110 96 / 0.07) 14px 15px);
+  background-size: 60px 60px;
+  box-shadow: 0 1px 0 rgb(0 0 0 / 0.06), 0 12px 30px -18px rgb(0 0 0 / 0.35);
 }
 
-.field {
-  width: 100%;
-  border-radius: 0.9rem;
-  background: var(--bg);
-  padding: 0.75rem 0.9rem;
-  outline: none;
-  border: 2px solid transparent;
+/* Teks hasil cetak printer buku tabungan. */
+.dot {
+  font-family: var(--font-dot);
+  font-weight: 900;
+  letter-spacing: 0.02em;
+  font-variant-numeric: tabular-nums;
 }
 
-.field:focus {
-  border-color: var(--forest);
+.rows td,
+.rows th {
+  border-bottom: 1px solid var(--line);
+  height: 2.4rem;
+  vertical-align: middle;
+}
+
+/* Grafik dari titik, seperti hasil printer jarum. */
+.dots {
+  background-image: radial-gradient(circle, currentColor 1.8px, transparent 2px);
+  background-size: 100% 5px;
+  background-position: center bottom;
+}
+
+.box {
+  border: 1px solid var(--print);
   background: #fff;
+  padding: 0.5rem 0.6rem;
+  outline: none;
+  width: 100%;
 }
 
-@keyframes sheet-up {
-  from { transform: translateY(100%); }
-  to { transform: none; }
-}
-
-.sheet {
-  animation: sheet-up 0.22s ease-out;
+.box:focus {
+  box-shadow: inset 0 0 0 1px var(--print);
 }
 
 @media (prefers-reduced-motion: reduce) {

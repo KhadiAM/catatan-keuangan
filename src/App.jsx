@@ -1,30 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import {
-  Briefcase,
-  Bus,
-  ChevronLeft,
-  ChevronRight,
-  Clapperboard,
-  Download,
-  Ellipsis,
-  GraduationCap,
-  HeartPulse,
-  History,
-  House,
-  PiggyBank,
-  Plus,
-  ShoppingBag,
-  Smartphone,
-  Target,
-  Trash2,
-  Upload,
-  Utensils,
-  Wallet,
-  X,
-} from 'lucide-react';
-import {
   CATEGORIES,
   fromCsv,
+  ledger,
   monthLabel,
   monthOf,
   rupiah,
@@ -37,34 +15,14 @@ import {
 const REPO = 'https://github.com/KhadiAM/catatan-keuangan';
 const AUTHOR = 'https://khadiam.netlify.app';
 const STORE = 'catatan-keuangan:v1';
+const MIN_LINES = 14; // halaman buku selalu terlihat penuh garis
 
 const today = () => new Date().toLocaleDateString('sv-SE'); // YYYY-MM-DD, waktu lokal
 const makeId = () => (crypto.randomUUID ? crypto.randomUUID() : String(Date.now() + Math.random()));
 const digits = (v) => v.replace(/[^\d]/g, '');
 const thousands = (v) => (v === '' ? '' : Number(v).toLocaleString('id-ID'));
-
-// Ikon dan warna tiap kategori.
-const ICON = {
-  'Makan & minum': [Utensils, '#e8893a'],
-  Transportasi: [Bus, '#3e7cc0'],
-  'Tagihan & pulsa': [Smartphone, '#7a5cc7'],
-  Belanja: [ShoppingBag, '#d65a48'],
-  Hiburan: [Clapperboard, '#c2478f'],
-  Kesehatan: [HeartPulse, '#1f9a8a'],
-  Pendidikan: [GraduationCap, '#5b6bd6'],
-  Gaji: [Wallet, '#1d8a57'],
-  'Uang saku': [PiggyBank, '#2f9d6a'],
-  Freelance: [Briefcase, '#0f4d36'],
-};
-
-function CatIcon({ category, size = 'h-10 w-10' }) {
-  const [Icon, color] = ICON[category] ?? [Ellipsis, '#66776d'];
-  return (
-    <span className={`grid shrink-0 place-items-center rounded-2xl ${size}`} style={{ background: `${color}1f`, color }} aria-hidden>
-      <Icon className="h-5 w-5" />
-    </span>
-  );
-}
+const num = (n) => `${n < 0 ? '-' : ''}${Math.abs(Math.round(n)).toLocaleString('id-ID')}`;
+const ddmm = (date) => `${date.slice(8, 10)}/${date.slice(5, 7)}`;
 
 function load() {
   try {
@@ -84,64 +42,209 @@ function download(name, text) {
 
 const emptyForm = () => ({ id: null, type: 'out', date: today(), amount: '', category: CATEGORIES.out[0], note: '' });
 
-/* ---------- Grafik harian ---------- */
+/* ---------- Halaman mutasi ---------- */
 
-function DailyChart({ daily, month }) {
+function Mutasi({ month, book, onEdit }) {
+  const blanks = Math.max(MIN_LINES - book.rows.length - 1, 0);
+  return (
+    <table className="rows w-full table-fixed text-sm">
+      <thead>
+        <tr className="text-left text-[11px] font-semibold uppercase tracking-wider text-print">
+          <th className="w-7 text-right font-semibold sm:w-8">
+            <span className="sr-only">Baris</span>
+          </th>
+          <th className="w-16 pl-2 font-semibold sm:w-20 sm:pl-3">Tgl</th>
+          <th className="font-semibold">Keterangan</th>
+          <th className="w-32 pr-2 text-right font-semibold sm:w-36">Mutasi</th>
+          <th className="hidden w-32 pr-3 text-right font-semibold sm:table-cell">Saldo</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td className="text-right text-[11px] text-soft">1</td>
+          <td className="dot pl-2 sm:pl-3">{`01/${month.slice(5, 7)}`}</td>
+          <td className="dot truncate">SALDO AWAL</td>
+          <td className="pr-2 text-right">
+            <span className="dot sm:hidden">{num(book.opening)}</span>
+          </td>
+          <td className="dot hidden pr-3 text-right sm:table-cell">{num(book.opening)}</td>
+        </tr>
+        {book.rows.map((t, i) => (
+          <tr key={t.id} onClick={() => onEdit(t)} className="cursor-pointer hover:bg-white/70">
+            <td className="text-right text-[11px] text-soft">{i + 2}</td>
+            <td className="dot pl-2 sm:pl-3">{ddmm(t.date)}</td>
+            <td className="min-w-0 py-1">
+              <button onClick={() => onEdit(t)} className="block w-full min-w-0 text-left" aria-label={`Ubah ${t.note || t.category}`}>
+                <span className="dot block truncate uppercase">{t.note || t.category}</span>
+                {t.note && <span className="block truncate text-[11px] leading-tight text-soft">{t.category}</span>}
+              </button>
+            </td>
+            <td className="pr-2 text-right">
+              <span className="dot whitespace-nowrap">
+                {num(t.amount)} <span className={t.type === 'in' ? 'text-print' : ''}>{t.type === 'in' ? 'CR' : 'DB'}</span>
+              </span>
+              <span className={`dot block text-[11px] sm:hidden ${t.saldo < 0 ? 'text-red' : 'text-soft'}`}>{num(t.saldo)}</span>
+            </td>
+            <td className={`dot hidden pr-3 text-right sm:table-cell ${t.saldo < 0 ? 'text-red' : ''}`}>{num(t.saldo)}</td>
+          </tr>
+        ))}
+        {Array.from({ length: blanks }, (_, i) => (
+          <tr key={`b${i}`} aria-hidden>
+            <td className="text-right text-[11px] text-soft/60">{book.rows.length + i + 2}</td>
+            <td />
+            <td />
+            <td />
+            <td className="hidden sm:table-cell" />
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+/* ---------- Grafik keluar per hari ---------- */
+
+function DailyDots({ daily, month }) {
   const max = Math.max(...daily, 1);
   const todayIdx = month === monthOf(today()) ? Number(today().slice(8, 10)) - 1 : -1;
   return (
     <div>
-      <div className="flex h-28 items-end gap-[3px]" role="img" aria-label="Pengeluaran per hari">
+      <div className="flex h-24 items-end" role="img" aria-label="Pengeluaran per hari">
         {daily.map((v, i) => (
           <div
             key={i}
             title={`${i + 1}: ${rupiah(v)}`}
-            className={`flex-1 rounded-t-md ${i === todayIdx ? 'bg-forest' : v ? 'bg-forest/30' : 'bg-line'}`}
-            style={{ height: v ? `${Math.max((v / max) * 100, 6)}%` : '4px' }}
+            className={`dots flex-1 ${i === todayIdx ? 'text-ribbon' : 'text-print/70'}`}
+            style={{ height: v ? `${Math.max(Math.round(((v / max) * 96) / 5) * 5, 5)}px` : '0' }}
           />
         ))}
       </div>
-      <div className="mt-1.5 flex justify-between text-[11px] text-soft">
+      <div className="mt-1 flex justify-between border-t border-print/40 pt-1 text-[11px] text-soft">
         <span>1</span>
+        <span>{Math.ceil(daily.length / 2)}</span>
         <span>{daily.length}</span>
       </div>
     </div>
   );
 }
 
-/* ---------- Baris transaksi ---------- */
+/* ---------- Slip catat ---------- */
 
-function TxRow({ t, onEdit }) {
+function Slip({ form, setForm, onSave, onDelete, onClose }) {
+  const amountRef = useRef(null);
+  useEffect(() => {
+    const t = setTimeout(() => amountRef.current?.focus(), 30);
+    const esc = (e) => e.key === 'Escape' && onClose();
+    window.addEventListener('keydown', esc);
+    return () => {
+      clearTimeout(t);
+      window.removeEventListener('keydown', esc);
+    };
+  }, [onClose]);
+
+  const income = form.type === 'in';
   return (
-    <li>
-      <button onClick={() => onEdit(t)} className="flex w-full items-center gap-3 rounded-2xl px-2 py-2.5 text-left hover:bg-bg">
-        <CatIcon category={t.category} />
-        <span className="min-w-0 flex-1">
-          <span className="block truncate font-semibold">{t.note || t.category}</span>
-          <span className="block truncate text-xs text-soft">
-            {t.note ? `${t.category} · ` : ''}
-            {new Date(`${t.date}T00:00:00`).toLocaleDateString('id-ID', { day: 'numeric', month: 'short' })}
-          </span>
-        </span>
-        <span className={`num font-semibold ${t.type === 'in' ? 'text-income' : ''}`}>
-          {t.type === 'in' ? '+' : '−'}
-          {rupiah(t.amount).replace('Rp', '').trim()}
-        </span>
-      </button>
-    </li>
+    <div className="fixed inset-0 z-30 flex items-end justify-center bg-ribbon/40 p-0 sm:items-center sm:p-6" onClick={onClose}>
+      <form
+        onSubmit={onSave}
+        onClick={(e) => e.stopPropagation()}
+        className="w-full max-w-md border-t-4 px-5 pb-[calc(env(safe-area-inset-bottom)+1.25rem)] pt-4 shadow-xl sm:border-t-0 sm:border-l-8"
+        style={{ background: income ? '#e2eef8' : '#f9e3e1', borderColor: income ? '#4a78a8' : '#c0574d' }}
+        aria-label={form.id ? 'Ubah catatan' : 'Isi slip'}
+      >
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-soft">{form.id ? 'Ubah catatan' : 'Slip baru'}</p>
+            <h2 className="text-xl font-semibold uppercase tracking-wide">{income ? 'Slip pemasukan' : 'Slip pengeluaran'}</h2>
+          </div>
+          <button type="button" onClick={onClose} className="text-sm text-soft underline-offset-2 hover:underline">
+            Tutup
+          </button>
+        </div>
+
+        <fieldset className="mt-3 flex gap-4 text-sm">
+          <legend className="sr-only">Jenis</legend>
+          {[
+            ['out', 'Pengeluaran (DB)'],
+            ['in', 'Pemasukan (CR)'],
+          ].map(([v, l]) => (
+            <label key={v} className="flex items-center gap-1.5">
+              <input
+                type="radio"
+                name="type"
+                checked={form.type === v}
+                onChange={() => setForm((f) => ({ ...f, type: v, category: CATEGORIES[v][0] }))}
+                className="accent-[var(--ribbon)]"
+              />
+              {l}
+            </label>
+          ))}
+        </fieldset>
+
+        <div className="mt-3 grid grid-cols-[8.5rem_1fr] gap-2">
+          <label className="text-[11px] font-semibold uppercase tracking-wider text-soft">
+            Tanggal
+            <input type="date" className="box mt-1 text-sm font-normal normal-case tracking-normal text-ribbon" value={form.date} onChange={(e) => setForm((f) => ({ ...f, date: e.target.value }))} required />
+          </label>
+          <label className="text-[11px] font-semibold uppercase tracking-wider text-soft">
+            Jumlah (Rp)
+            <input
+              ref={amountRef}
+              className="box dot mt-1 text-right text-lg tracking-normal text-ribbon"
+              inputMode="numeric"
+              placeholder="0"
+              value={thousands(form.amount)}
+              onChange={(e) => setForm((f) => ({ ...f, amount: digits(e.target.value) }))}
+              required
+            />
+          </label>
+        </div>
+
+        <fieldset className="mt-3">
+          <legend className="text-[11px] font-semibold uppercase tracking-wider text-soft">Kategori</legend>
+          <div className="mt-1 grid grid-cols-2 gap-x-3 gap-y-1 text-sm">
+            {CATEGORIES[form.type].map((c) => (
+              <label key={c} className="flex items-center gap-1.5">
+                <input type="radio" name="category" checked={form.category === c} onChange={() => setForm((f) => ({ ...f, category: c }))} className="accent-[var(--ribbon)]" />
+                {c}
+              </label>
+            ))}
+          </div>
+        </fieldset>
+
+        <label className="mt-3 block text-[11px] font-semibold uppercase tracking-wider text-soft">
+          Keterangan
+          <input className="box mt-1 text-sm font-normal normal-case tracking-normal text-ribbon" value={form.note} onChange={(e) => setForm((f) => ({ ...f, note: e.target.value }))} placeholder="opsional, misalnya Makan siang" />
+        </label>
+
+        <div className="mt-4 flex items-center gap-3">
+          {form.id && (
+            <button type="button" onClick={() => onDelete(form.id)} className="text-sm text-red underline-offset-2 hover:underline">
+              Hapus catatan
+            </button>
+          )}
+          <button className="ml-auto bg-ribbon px-6 py-2.5 font-semibold text-white hover:bg-[#1d1b30]">{form.id ? 'Simpan perubahan' : 'Cetak ke buku'}</button>
+        </div>
+      </form>
+    </div>
   );
 }
 
 /* ---------- Aplikasi ---------- */
 
+const TABS = [
+  ['mutasi', 'Mutasi'],
+  ['kategori', 'Kategori & anggaran'],
+  ['data', 'Data'],
+];
+
 export default function App() {
   const [data, setData] = useState(load);
   const [month, setMonth] = useState(() => monthOf(today()));
-  const [view, setView] = useState('home'); // home | history | budget
-  const [form, setForm] = useState(null); // null = lembar tambah tertutup
+  const [view, setView] = useState('mutasi');
+  const [form, setForm] = useState(null); // null = slip tertutup
   const [notice, setNotice] = useState('');
   const fileRef = useRef(null);
-  const amountRef = useRef(null);
   const { txs, budgets } = data;
 
   useEffect(() => {
@@ -152,13 +255,9 @@ export default function App() {
     }
   }, [data]);
 
-  useEffect(() => {
-    if (form) setTimeout(() => amountRef.current?.focus(), 50);
-  }, [form?.id, form === null]); // eslint-disable-line react-hooks/exhaustive-deps
-
   const s = summarize(txs, month, budgets);
   const prev = summarize(txs, shiftMonth(month, -1));
-  const list = txs.filter((t) => monthOf(t.date) === month).sort((a, b) => b.date.localeCompare(a.date));
+  const book = ledger(txs, month);
 
   const save = (e) => {
     e.preventDefault();
@@ -167,6 +266,7 @@ export default function App() {
     const tx = { ...form, id: form.id ?? makeId(), amount, note: form.note.trim() };
     setData((d) => ({ ...d, txs: form.id ? d.txs.map((t) => (t.id === form.id ? tx : t)) : [...d.txs, tx] }));
     setMonth(monthOf(tx.date));
+    setView('mutasi');
     setForm(null);
   };
 
@@ -178,148 +278,191 @@ export default function App() {
   const importCsv = async (file) => {
     const { txs: added, errors } = fromCsv(await file.text(), makeId);
     if (added.length) setData((d) => ({ ...d, txs: [...d.txs, ...added] }));
-    setNotice(`${added.length} transaksi diimpor.${errors.length ? ` ${errors.length} baris dilewati.` : ''}`);
+    setNotice(`${added.length} transaksi diimpor.${errors.length ? ` ${errors.length} baris dilewati: ${errors.slice(0, 3).join(' ')}` : ''}`);
   };
 
   const editTx = (t) => setForm({ ...t, amount: String(t.amount) });
+  const closeSlip = () => setForm(null);
+  const spent = s.categories.filter((c) => c.amount > 0 || c.budget > 0);
 
   return (
-    <div className="mx-auto min-h-screen max-w-md pb-28">
-      {/* ---------- Kartu saldo ---------- */}
-      <header className="rounded-b-[2rem] bg-forest px-5 pb-6 pt-6 text-white">
-        <div className="flex items-center justify-between">
-          <p className="text-sm font-semibold text-white/70">Catatan Keuangan</p>
-          <div className="flex items-center gap-1 rounded-full bg-white/10 p-1">
-            <button onClick={() => setMonth(shiftMonth(month, -1))} aria-label="Bulan sebelumnya" className="grid h-7 w-7 place-items-center rounded-full hover:bg-white/15">
-              <ChevronLeft className="h-4 w-4" />
-            </button>
-            <span className="min-w-28 text-center text-sm font-semibold" aria-live="polite">
-              {monthLabel(month)}
-            </span>
-            <button onClick={() => setMonth(shiftMonth(month, 1))} aria-label="Bulan berikutnya" className="grid h-7 w-7 place-items-center rounded-full hover:bg-white/15">
-              <ChevronRight className="h-4 w-4" />
-            </button>
+    <div className="min-h-screen px-3 py-5 sm:px-6 sm:py-10">
+      <div className="mx-auto max-w-3xl">
+        {/* ---------- Sampul ---------- */}
+        <header className="bg-cover px-5 pb-4 pt-5 text-[#e8efe6] sm:px-8">
+          <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
+            <div>
+              <p className="text-[11px] uppercase tracking-[0.35em] text-[#e8efe6]/60">Buku</p>
+              <h1 className="text-2xl font-semibold uppercase tracking-[0.18em] sm:text-3xl">Catatan Keuangan</h1>
+            </div>
+            <div className="flex items-center gap-1 text-sm">
+              <button onClick={() => setMonth(shiftMonth(month, -1))} aria-label="Bulan sebelumnya" className="px-2 py-1 hover:bg-white/10">
+                ‹
+              </button>
+              <span className="min-w-32 text-center font-medium uppercase tracking-wider" aria-live="polite">
+                {monthLabel(month)}
+              </span>
+              <button onClick={() => setMonth(shiftMonth(month, 1))} aria-label="Bulan berikutnya" className="px-2 py-1 hover:bg-white/10">
+                ›
+              </button>
+            </div>
           </div>
-        </div>
-        <p className="mt-6 text-sm text-white/70">Sisa bulan ini</p>
-        <p className={`num text-4xl font-extrabold ${s.balance < 0 ? 'text-[#ffb4a8]' : ''}`}>{rupiah(s.balance)}</p>
-        <div className="mt-5 grid grid-cols-2 gap-3">
-          <div className="rounded-2xl bg-white/10 p-3">
-            <p className="text-xs text-white/70">Masuk</p>
-            <p className="num font-bold">{rupiah(s.income)}</p>
-          </div>
-          <div className="rounded-2xl bg-white/10 p-3">
-            <p className="text-xs text-white/70">Keluar</p>
-            <p className="num font-bold">{rupiah(s.expense)}</p>
-            {prev.expense > 0 && <p className="num text-[11px] text-white/60">bulan lalu {rupiah(prev.expense)}</p>}
-          </div>
-        </div>
-      </header>
+        </header>
 
-      <main className="space-y-4 px-4 pt-4">
-        {txs.length === 0 && (
-          <div className="tile p-6 text-center">
-            <p className="text-lg font-extrabold">Dompetnya masih kosong</p>
-            <p className="mt-1 text-sm text-soft">Tekan + untuk mencatat, atau lihat dulu dengan data contoh.</p>
+        {/* ---------- Tab halaman ---------- */}
+        <div className="flex items-end gap-1 bg-cover/90 px-3 pt-2 sm:px-6">
+          {TABS.map(([v, l]) => (
             <button
-              onClick={() => setData((d) => ({ ...d, txs: sampleData(today(), makeId) }))}
-              className="mt-4 rounded-full bg-mint px-5 py-2.5 text-sm font-semibold text-forest"
+              key={v}
+              onClick={() => setView(v)}
+              aria-current={view === v ? 'page' : undefined}
+              className={`px-3 py-1.5 text-sm font-medium ${view === v ? 'bg-page text-ribbon' : 'text-[#e8efe6]/75 hover:text-white'}`}
             >
-              Isi data contoh
+              {l}
             </button>
-          </div>
-        )}
+          ))}
+          <button onClick={() => setForm(emptyForm())} className="mb-1.5 ml-auto bg-[#e8efe6] px-3 py-1 text-sm font-semibold text-cover hover:bg-white">
+            + Isi slip
+          </button>
+        </div>
 
-        {/* ---------- Beranda ---------- */}
-        {view === 'home' && txs.length > 0 && (
-          <>
-            <section className="tile p-5">
-              <h2 className="font-extrabold">Pengeluaran harian</h2>
-              <div className="mt-4">
-                <DailyChart daily={s.daily} month={month} />
+        <main className="page px-3 pb-6 pt-5 sm:px-8 sm:pt-6">
+          {/* ---------- Mutasi ---------- */}
+          {view === 'mutasi' && (
+            <>
+              <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2 px-1 text-[11px] uppercase tracking-wider text-print">
+                <span>Mutasi {monthLabel(month)}</span>
+                <span>{book.rows.length} transaksi</span>
               </div>
-            </section>
+              <Mutasi month={month} book={book} onEdit={editTx} />
 
-            <section className="tile p-5">
-              <div className="flex items-baseline justify-between">
-                <h2 className="font-extrabold">Ke mana saja uangnya</h2>
-                <button onClick={() => setView('budget')} className="text-sm font-semibold text-forest">
-                  Anggaran
-                </button>
-              </div>
-              {s.categories.filter((c) => c.amount > 0).length === 0 ? (
-                <p className="mt-3 text-sm text-soft">Belum ada pengeluaran di bulan ini.</p>
-              ) : (
-                <ul className="mt-3 space-y-3">
-                  {s.categories
-                    .filter((c) => c.amount > 0)
-                    .map((c) => (
-                      <li key={c.category} className="flex items-center gap-3">
-                        <CatIcon category={c.category} />
-                        <div className="min-w-0 flex-1">
-                          <div className="flex items-baseline justify-between gap-2 text-sm">
-                            <span className="truncate font-semibold">{c.category}</span>
-                            <span className="num font-semibold">{rupiah(c.amount)}</span>
-                          </div>
-                          <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-bg">
-                            <div
-                              className={`h-full rounded-full ${c.over ? 'bg-expense' : 'bg-forest'}`}
-                              style={{ width: `${(c.budget ? Math.min(c.used, 1) : c.share) * 100}%` }}
-                            />
-                          </div>
-                          {c.budget > 0 && (
-                            <p className={`num mt-1 text-[11px] ${c.over ? 'text-expense' : 'text-soft'}`}>
-                              {c.over ? `lewat ${rupiah(c.amount - c.budget)}` : `sisa ${rupiah(c.budget - c.amount)} dari ${rupiah(c.budget)}`}
-                            </p>
-                          )}
-                        </div>
-                      </li>
+              {txs.length === 0 && (
+                <div className="mt-5 border border-dashed border-print/50 bg-white/60 p-4 text-sm">
+                  <p className="font-semibold">Buku ini masih kosong.</p>
+                  <p className="mt-0.5 text-soft">Isi slip untuk mencatat pemasukan atau pengeluaran, atau lihat dulu dengan data contoh.</p>
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    <button onClick={() => setForm(emptyForm())} className="bg-ribbon px-4 py-2 font-semibold text-white">
+                      Isi slip
+                    </button>
+                    <button
+                      onClick={() => setData((d) => ({ ...d, txs: sampleData(today(), makeId) }))}
+                      className="border border-ribbon px-4 py-2 font-semibold"
+                    >
+                      Isi data contoh
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              <div className="mt-6 grid gap-6 sm:grid-cols-[1fr_15rem]">
+                <section>
+                  <h2 className="text-[11px] font-semibold uppercase tracking-wider text-print">Keluar per hari</h2>
+                  <div className="mt-2">
+                    <DailyDots daily={s.daily} month={month} />
+                  </div>
+                </section>
+                <section className="text-sm">
+                  <h2 className="text-[11px] font-semibold uppercase tracking-wider text-print">Ringkasan</h2>
+                  <dl className="mt-2 space-y-1">
+                    {[
+                      ['Saldo awal', book.opening],
+                      ['Masuk (CR)', s.income],
+                      ['Keluar (DB)', s.expense],
+                    ].map(([k, v]) => (
+                      <div key={k} className="flex justify-between gap-3">
+                        <dt className="text-soft">{k}</dt>
+                        <dd className="dot">{num(v)}</dd>
+                      </div>
                     ))}
-                </ul>
-              )}
-            </section>
-
-            <section className="tile p-3">
-              <div className="flex items-baseline justify-between px-2 pt-2">
-                <h2 className="font-extrabold">Terakhir</h2>
-                <button onClick={() => setView('history')} className="text-sm font-semibold text-forest">
-                  Lihat semua
-                </button>
+                    <div className="flex justify-between gap-3 border-t border-ribbon/60 pt-1">
+                      <dt className="font-semibold">Saldo akhir</dt>
+                      <dd className={`dot text-base  ${book.closing < 0 ? 'text-red' : ''}`}>{num(book.closing)}</dd>
+                    </div>
+                    {prev.expense > 0 && (
+                      <p className="pt-1 text-[12px] text-soft">
+                        Keluar bulan lalu <span className="dot text-ribbon">{num(prev.expense)}</span>
+                      </p>
+                    )}
+                  </dl>
+                </section>
               </div>
-              <ul className="mt-1">
-                {list.slice(0, 5).map((t) => (
-                  <TxRow key={t.id} t={t} onEdit={editTx} />
-                ))}
-              </ul>
-              {list.length === 0 && <p className="px-2 pb-2 text-sm text-soft">Belum ada transaksi di {monthLabel(month)}.</p>}
-            </section>
-          </>
-        )}
+            </>
+          )}
 
-        {/* ---------- Riwayat ---------- */}
-        {view === 'history' && txs.length > 0 && (
-          <>
-            <section className="tile p-3">
-              <h2 className="px-2 pt-2 font-extrabold">Riwayat {monthLabel(month)}</h2>
-              {list.length === 0 ? (
-                <p className="px-2 py-3 text-sm text-soft">Tidak ada transaksi.</p>
-              ) : (
-                <ul className="mt-1">
-                  {list.map((t) => (
-                    <TxRow key={t.id} t={t} onEdit={editTx} />
-                  ))}
-                </ul>
-              )}
+          {/* ---------- Kategori & anggaran ---------- */}
+          {view === 'kategori' && (
+            <section>
+              <div className="mb-3 px-1">
+                <h2 className="text-lg font-semibold">Pengeluaran per kategori, {monthLabel(month)}</h2>
+                <p className="text-sm text-soft">Isi anggaran per bulan kalau ingin dibatasi. Kosong berarti tanpa batas.</p>
+              </div>
+              <table className="rows w-full table-fixed text-sm">
+                <thead>
+                  <tr className="text-left text-[11px] uppercase tracking-wider text-print">
+                    <th className="font-semibold">Kategori</th>
+                    <th className="w-24 text-right font-semibold sm:w-28">Keluar</th>
+                    <th className="hidden w-16 text-right font-semibold sm:table-cell">Porsi</th>
+                    <th className="w-28 pl-3 text-right font-semibold sm:w-36">Anggaran</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {CATEGORIES.out.map((c) => {
+                    const row = spent.find((x) => x.category === c);
+                    const amount = row?.amount ?? 0;
+                    return (
+                      <tr key={c}>
+                        <td className="py-1.5">
+                          <span className="block">{c}</span>
+                          {row?.budget > 0 && (
+                            <span className={`block text-[11px] ${row.over ? 'font-semibold text-red' : 'text-soft'}`}>
+                              {row.over ? `LEWAT ${num(amount - row.budget)}` : `sisa ${num(row.budget - amount)}`}
+                            </span>
+                          )}
+                        </td>
+                        <td className={`dot text-right ${row?.over ? 'text-red' : ''}`}>{amount ? num(amount) : '-'}</td>
+                        <td className="hidden text-right text-soft sm:table-cell">{amount && s.expense ? `${Math.round((amount / s.expense) * 100)}%` : ''}</td>
+                        <td className="pl-3">
+                          <input
+                            className="box dot py-1 text-right tracking-normal placeholder:font-sans placeholder:text-xs placeholder:font-normal"
+                            inputMode="numeric"
+                            value={thousands(String(budgets[c] || ''))}
+                            onChange={(e) => setData((d) => ({ ...d, budgets: { ...d.budgets, [c]: Number(digits(e.target.value)) || 0 } }))}
+                            placeholder="tanpa batas"
+                            aria-label={`Anggaran ${c}`}
+                          />
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+                <tfoot>
+                  <tr className="font-semibold">
+                    <td className="pt-2">Jumlah</td>
+                    <td className="dot pt-2 text-right">{num(s.expense)}</td>
+                    <td className="hidden sm:table-cell" />
+                    <td />
+                  </tr>
+                </tfoot>
+              </table>
             </section>
-            <section className="tile p-5">
-              <h2 className="font-extrabold">Cadangan data</h2>
-              <p className="mt-1 text-sm text-soft">Data hanya ada di browser ini. Simpan sebagai CSV supaya aman.</p>
-              <div className="mt-4 flex flex-wrap gap-2">
-                <button onClick={() => download(`catatan-keuangan-${today()}.csv`, toCsv(txs))} className="inline-flex items-center gap-1.5 rounded-full bg-mint px-4 py-2 text-sm font-semibold text-forest">
-                  <Download className="h-4 w-4" /> Ekspor CSV
+          )}
+
+          {/* ---------- Data ---------- */}
+          {view === 'data' && (
+            <section className="max-w-lg space-y-5 px-1 text-sm">
+              <div>
+                <h2 className="text-lg font-semibold">Cadangan data</h2>
+                <p className="text-soft">
+                  Semua catatan hanya tersimpan di browser ini (localStorage), tanpa akun dan tanpa server. Simpan sebagai CSV supaya aman, atau buka
+                  di Excel.
+                </p>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <button onClick={() => download(`catatan-keuangan-${today()}.csv`, toCsv(txs))} disabled={!txs.length} className="bg-ribbon px-4 py-2 font-semibold text-white disabled:opacity-40">
+                  Ekspor CSV
                 </button>
-                <button onClick={() => fileRef.current?.click()} className="inline-flex items-center gap-1.5 rounded-full bg-bg px-4 py-2 text-sm font-semibold">
-                  <Upload className="h-4 w-4" /> Impor CSV
+                <button onClick={() => fileRef.current?.click()} className="border border-ribbon px-4 py-2 font-semibold">
+                  Impor CSV
                 </button>
                 <input
                   ref={fileRef}
@@ -331,183 +474,47 @@ export default function App() {
                     e.target.value = '';
                   }}
                 />
+              </div>
+              {notice && (
+                <p className="border-l-2 border-print pl-3" role="status">
+                  {notice}
+                </p>
+              )}
+              <p className="text-soft">
+                Kolom CSV: <code className="text-ribbon">tanggal, jenis, kategori, jumlah, catatan</code>. Baris yang tidak valid dilewati dan dilaporkan.
+              </p>
+              <div className="flex flex-wrap gap-4 border-t border-line pt-4">
+                {txs.length === 0 && (
+                  <button onClick={() => setData((d) => ({ ...d, txs: sampleData(today(), makeId) }))} className="text-print underline-offset-2 hover:underline">
+                    Isi data contoh
+                  </button>
+                )}
                 <button
                   onClick={() => {
                     if (window.confirm('Hapus semua catatan di browser ini?')) setData({ txs: [], budgets: {} });
                   }}
-                  className="ml-auto text-sm text-soft hover:text-expense"
+                  className="text-red underline-offset-2 hover:underline"
                 >
-                  Hapus semua
+                  Hapus semua catatan
                 </button>
               </div>
-              {notice && (
-                <p className="mt-3 text-sm text-soft" role="status">
-                  {notice}
-                </p>
-              )}
             </section>
-          </>
-        )}
+          )}
+        </main>
 
-        {/* ---------- Anggaran ---------- */}
-        {view === 'budget' && (
-          <section className="tile p-5">
-            <h2 className="font-extrabold">Anggaran per bulan</h2>
-            <p className="mt-1 text-sm text-soft">Kosongkan kalau tidak ingin dibatasi.</p>
-            <ul className="mt-4 space-y-3">
-              {CATEGORIES.out.map((c) => (
-                <li key={c} className="flex items-center gap-3">
-                  <CatIcon category={c} />
-                  <label className="min-w-0 flex-1 text-sm font-semibold">
-                    {c}
-                    <span className="field mt-1 flex items-center gap-1.5 py-2 font-normal focus-within:border-forest focus-within:bg-white">
-                      <span className="text-soft">Rp</span>
-                      <input
-                        className="num w-full min-w-0 bg-transparent outline-none"
-                        inputMode="numeric"
-                        value={thousands(String(budgets[c] ?? ''))}
-                        onChange={(e) => setData((d) => ({ ...d, budgets: { ...d.budgets, [c]: Number(digits(e.target.value)) || 0 } }))}
-                        placeholder="Tanpa batas"
-                      />
-                    </span>
-                  </label>
-                </li>
-              ))}
-            </ul>
-          </section>
-        )}
-
-        <p className="px-2 pt-2 text-center text-xs text-soft">
+        <p className="mt-4 text-center text-xs text-soft">
           Dibuat oleh{' '}
-          <a href={AUTHOR} target="_blank" rel="noreferrer" className="underline-offset-2 hover:underline">
+          <a href={AUTHOR} target="_blank" rel="noreferrer" className="underline-offset-2 hover:text-ribbon hover:underline">
             Khadi Akbar Mulyadi
           </a>
           {' · '}
-          <a href={REPO} target="_blank" rel="noreferrer" className="underline-offset-2 hover:underline">
+          <a href={REPO} target="_blank" rel="noreferrer" className="underline-offset-2 hover:text-ribbon hover:underline">
             kode sumber
           </a>
         </p>
-      </main>
+      </div>
 
-      {/* ---------- Navigasi bawah ---------- */}
-      <nav className="fixed inset-x-0 bottom-0 z-20" aria-label="Menu">
-        <div className="mx-auto flex max-w-md items-center justify-around border-t border-line bg-surface px-4 pb-[calc(env(safe-area-inset-bottom)+0.5rem)] pt-2">
-          {[
-            ['home', 'Beranda', House],
-            ['history', 'Riwayat', History],
-          ].map(([v, label, Icon]) => (
-            <button
-              key={v}
-              onClick={() => setView(v)}
-              aria-current={view === v ? 'page' : undefined}
-              className={`flex w-16 flex-col items-center gap-0.5 text-[11px] font-semibold ${view === v ? 'text-forest' : 'text-soft'}`}
-            >
-              <Icon className="h-5 w-5" />
-              {label}
-            </button>
-          ))}
-          <button
-            onClick={() => setForm(emptyForm())}
-            aria-label="Catat transaksi"
-            className="-mt-8 grid h-14 w-14 place-items-center rounded-full bg-forest text-white shadow-lg shadow-forest/30"
-          >
-            <Plus className="h-6 w-6" />
-          </button>
-          <button
-            onClick={() => setView('budget')}
-            aria-current={view === 'budget' ? 'page' : undefined}
-            className={`flex w-16 flex-col items-center gap-0.5 text-[11px] font-semibold ${view === 'budget' ? 'text-forest' : 'text-soft'}`}
-          >
-            <Target className="h-5 w-5" />
-            Anggaran
-          </button>
-          <a href={REPO} target="_blank" rel="noreferrer" className="flex w-16 flex-col items-center gap-0.5 text-[11px] font-semibold text-soft">
-            <Ellipsis className="h-5 w-5" />
-            Tentang
-          </a>
-        </div>
-      </nav>
-
-      {/* ---------- Lembar catat ---------- */}
-      {form && (
-        <div className="fixed inset-0 z-30 flex items-end justify-center bg-ink/40" onClick={() => setForm(null)}>
-          <form
-            onSubmit={save}
-            onClick={(e) => e.stopPropagation()}
-            className="sheet w-full max-w-md space-y-4 rounded-t-[2rem] bg-surface px-5 pb-[calc(env(safe-area-inset-bottom)+1.25rem)] pt-4"
-            aria-label={form.id ? 'Ubah transaksi' : 'Catat transaksi'}
-          >
-            <div className="mx-auto h-1 w-10 rounded-full bg-line" />
-            <div className="flex items-center justify-between">
-              <h2 className="text-lg font-extrabold">{form.id ? 'Ubah catatan' : 'Catat transaksi'}</h2>
-              <button type="button" onClick={() => setForm(null)} aria-label="Tutup" className="grid h-8 w-8 place-items-center rounded-full bg-bg">
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-            <div className="grid grid-cols-2 gap-1 rounded-full bg-bg p-1">
-              {[
-                ['out', 'Pengeluaran'],
-                ['in', 'Pemasukan'],
-              ].map(([v, l]) => (
-                <button
-                  type="button"
-                  key={v}
-                  aria-pressed={form.type === v}
-                  onClick={() => setForm((f) => ({ ...f, type: v, category: CATEGORIES[v][0] }))}
-                  className={`rounded-full py-2 text-sm font-semibold ${form.type === v ? (v === 'in' ? 'bg-income text-white' : 'bg-expense text-white') : 'text-soft'}`}
-                >
-                  {l}
-                </button>
-              ))}
-            </div>
-            <label className="block text-center">
-              <span className="sr-only">Jumlah</span>
-              <span className="num flex items-baseline justify-center gap-2 py-2 text-4xl font-extrabold">
-                <span className="text-xl text-soft">Rp</span>
-                <input
-                  ref={amountRef}
-                  className="num max-w-64 bg-transparent outline-none"
-                  style={{ width: `${Math.max(thousands(form.amount).length, 1) + 0.5}ch` }}
-                  inputMode="numeric"
-                  placeholder="0"
-                  value={thousands(form.amount)}
-                  onChange={(e) => setForm((f) => ({ ...f, amount: digits(e.target.value) }))}
-                  required
-                />
-              </span>
-            </label>
-            <div>
-              <p className="text-sm font-semibold">Kategori</p>
-              <div className="mt-2 grid grid-cols-4 gap-2">
-                {CATEGORIES[form.type].map((c) => (
-                  <button
-                    type="button"
-                    key={c}
-                    onClick={() => setForm((f) => ({ ...f, category: c }))}
-                    aria-pressed={form.category === c}
-                    className={`flex flex-col items-center gap-1 rounded-2xl p-2 text-center text-[11px] font-semibold leading-tight ${form.category === c ? 'bg-mint text-forest ring-2 ring-forest' : 'text-soft hover:bg-bg'}`}
-                  >
-                    <CatIcon category={c} />
-                    {c}
-                  </button>
-                ))}
-              </div>
-            </div>
-            <div className="grid grid-cols-[9.5rem_1fr] gap-2">
-              <input type="date" className="field text-sm" value={form.date} onChange={(e) => setForm((f) => ({ ...f, date: e.target.value }))} required aria-label="Tanggal" />
-              <input className="field text-sm" value={form.note} onChange={(e) => setForm((f) => ({ ...f, note: e.target.value }))} placeholder="Catatan (opsional)" aria-label="Catatan" />
-            </div>
-            <div className="flex gap-2">
-              {form.id && (
-                <button type="button" onClick={() => remove(form.id)} aria-label="Hapus" className="grid h-12 w-12 place-items-center rounded-full bg-bg text-expense">
-                  <Trash2 className="h-5 w-5" />
-                </button>
-              )}
-              <button className="h-12 flex-1 rounded-full bg-forest font-bold text-white">{form.id ? 'Simpan perubahan' : 'Simpan'}</button>
-            </div>
-          </form>
-        </div>
-      )}
+      {form && <Slip form={form} setForm={setForm} onSave={save} onDelete={remove} onClose={closeSlip} />}
     </div>
   );
 }

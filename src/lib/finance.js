@@ -58,6 +58,27 @@ export function summarize(txs, month, budgets = {}) {
   return { month, income, expense, balance: income - expense, categories, daily, count: list.length };
 }
 
+/**
+ * Mutasi satu bulan seperti buku tabungan: saldo awal dari semua transaksi
+ * sebelum bulan itu, lalu saldo berjalan setelah tiap baris. Urutannya
+ * menurut tanggal, transaksi di tanggal yang sama mengikuti urutan dicatat.
+ */
+export function ledger(txs, month) {
+  const opening = txs
+    .filter((t) => monthOf(t.date) < month)
+    .reduce((s, t) => s + (t.type === 'in' ? t.amount : -t.amount), 0);
+  let saldo = opening;
+  const rows = txs
+    .map((t, i) => [t, i])
+    .filter(([t]) => monthOf(t.date) === month)
+    .sort(([a, i], [b, j]) => a.date.localeCompare(b.date) || i - j)
+    .map(([t]) => {
+      saldo += t.type === 'in' ? t.amount : -t.amount;
+      return { ...t, saldo };
+    });
+  return { opening, rows, closing: saldo };
+}
+
 /* ---------- CSV ---------- */
 
 const HEADER = ['tanggal', 'jenis', 'kategori', 'jumlah', 'catatan'];
@@ -105,7 +126,7 @@ function parseRows(text) {
 
 /** Membaca CSV hasil ekspor. Baris yang tidak valid dilewati dan dilaporkan. */
 export function fromCsv(text, makeId) {
-  const rows = parseRows(String(text).replace(/^﻿/, ''));
+  const rows = parseRows(String(text).replace(/^\uFEFF/, ''));
   if (!rows.length) return { txs: [], errors: ['File kosong.'] };
   const head = rows[0].map((h) => h.trim().toLowerCase());
   if (HEADER.some((h, i) => head[i] !== h)) {
